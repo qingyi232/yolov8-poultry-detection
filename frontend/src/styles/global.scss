@@ -1,0 +1,164 @@
+// 清新自然的养殖场主题色系
+$primary-color: #2d8a4e;      // 自然绿
+$primary-light: #4caf50;      // 浅绿
+$primary-lighter: #e8f5e9;    // 极浅绿背景
+$success-color: #43a047;
+$warning-color: #ef9a3d;      // 暖橙
+$danger-color: #e74c3c;
+$info-color: #5a9e8f;         // 青绿
+$text-primary: #2c3e2d;       // 深绿灰
+$text-regular: #4a5c4b;
+$text-secondary: #7a8e7b;
+$bg-color: #f5f8f5;           // 浅绿灰背景
+$bg-white: #ffffff;
+$border-color: #d4e5d4;
+$shadow-light: 0 2px 12px rgba(45, 138, 78, 0.08);
+$shadow-medium: 0 4px 20px rgba(45, 138, 78, 0.12);
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  background-color: $bg-color;
+  color: $text-primary;
+  -webkit-font-smoothing: antialiased;
+}
+
+// Element Plus 主题覆盖
+:root {
+  --el-color-primary: #{$primary-color};
+  --el-color-primary-light-3: #{$primary-light};
+  --el-color-primary-light-5: #66bb6a;
+  --el-color-primary-light-7: #a5d6a7;
+  --el-color-primary-light-8: #c8e6c9;
+  --el-color-primary-light-9: #{$primary-lighter};
+  --el-color-primary-dark-2: #1b5e20;
+  --el-color-success: #{$success-color};
+  --el-color-warning: #{$warning-color};
+  --el-color-danger: #{$danger-color};
+  --el-color-info: #{$info-color};
+  --el-bg-color: #{$bg-white};
+  --el-border-color: #{$border-color};
+  --el-border-color-light: #e0ede0;
+  --el-text-color-primary: #{$text-primary};
+  --el-text-color-regular: #{$text-regular};
+  --el-text-color-secondary: #{$text-secondary};
+  --el-fill-color-light: #{$primary-lighter};
+}
+
+// 滚动条美化
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: #a5d6a7;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+// 卡片通用样式
+.page-card {
+  background: $bg-white;
+  border-radius: 12px;
+  padding: 24px;
+  box-shadow: $shadow-light;
+  border: 1px solid $border-color;
+}
+
+// 页面标题
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  
+  .page-title {
+    font-size: 20px;
+    font-weight: 600;
+    color: $text-primary;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    
+    &::before {
+      content: '';
+      width: 4px;
+      height: 22px;
+      background: linear-gradient(180deg, $primary-color, $primary-light);
+      border-radius: 2px;
+    }
+  }
+}
+
+// 统计卡片
+.stat-card {
+  background: $bg-white;
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: $shadow-light;
+  border: 1px solid $border-color;
+  transition: all 0.3s ease;
+  
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: $shadow-medium;
+  }
+  
+  .stat-value {
+    font-size: 28px;
+    font-weight: 700;
+    color: $primary-color;
+  }
+  
+  .stat-label {
+    font-size: 14px;
+    color: $text-secondary;
+    margin-top: 4px;
+  }
+}
+
+// 表格样式优化
+.el-table {
+  border-radius: 8px;
+  overflow: hidden;
+  
+  th.el-table__cell {
+    background-color: $primary-lighter !important;
+    color: $text-primary;
+    font-weight: 600;
+  }
+}
+
+// 按钮样式
+.el-button--primary {
+  background-color: $primary-color;
+  border-color: $primary-color;
+  
+  &:hover {
+    background-color: $primary-light;
+    border-color: $primary-light;
+  }
+}
+
+// Tag 样式
+.severity-tag {
+  &.critical { --el-tag-bg-color: #fde2e2; --el-tag-text-color: #e74c3c; --el-tag-border-color: #f5c6c6; }
+  &.high { --el-tag-bg-color: #fef0e0; --el-tag-text-color: #e67e22; --el-tag-border-color: #fcd9a8; }
+  &.medium { --el-tag-bg-color: #fdf6e3; --el-tag-text-color: #ef9a3d; --el-tag-border-color: #f5e6c8; }
+  &.low { --el-tag-bg-color: #e8f5e9; --el-tag-text-color: #43a047; --el-tag-border-color: #c8e6c9; }
+}
+
+// 动画
+.fade-enter-active, .fade-leave-active {
+  transition: opacity 0.3s ease;
+}
+.fade-enter-from, .fade-leave-to {
+  opacity: 0;
+}

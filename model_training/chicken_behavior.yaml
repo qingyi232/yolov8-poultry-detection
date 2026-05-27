@@ -1,0 +1,25 @@
+# YOLOv8 鸡只行为检测 - 数据集配置
+# 五种行为: 直立(standing), 采食(eating), 饮水(drinking), 跛行(limping), 蜷缩(crouching)
+
+path: ./dataset  # 数据集根目录
+train: images/train
+val: images/val
+test: images/test
+
+# 类别数量
+nc: 5
+
+# 类别名称 (索引对应: 0-4)
+names:
+  0: standing
+  1: eating
+  2: drinking
+  3: limping
+  4: crouching
+
+# 类别中文名称映射 (仅供参考)
+# 0: 直立 - 鸡只正常站立姿态
+# 1: 采食 - 鸡只低头啄食饲料
+# 2: 饮水 - 鸡只在饮水器旁饮水
+# 3: 跛行 - 鸡只行走异常、腿部不协调
+# 4: 蜷缩 - 鸡只蜷缩不动、精神萎靡

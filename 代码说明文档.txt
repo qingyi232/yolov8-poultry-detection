@@ -1,0 +1,820 @@
+================================================================================
+    基于YOLOv8养殖场鸡只行为检测系统 -- 代码说明文档
+================================================================================
+
+目录：
+  一、项目概述
+  二、技术栈
+  三、项目目录结构
+  四、后端代码说明
+  五、前端代码说明
+  六、模型训练代码说明
+  七、数据库设计
+  八、API接口文档
+  九、系统工作流程
+
+
+================================================================================
+一、项目概述
+================================================================================
+
+本系统是一个基于YOLOv8深度学习模型的养殖场鸡只行为检测系统。
+
+核心功能：
+  - 通过上传养殖场监控视频，利用训练好的YOLOv8模型自动识别鸡只行为
+  - 支持5种行为识别：直立(standing)、采食(eating)、饮水(drinking)、
+                      跛行(limping)、蜷缩(crouching)
+  - 异常行为（跛行、蜷缩）自动生成告警
+  - 提供数据可视化分析（行为分布、趋势、置信度统计）
+  - 多角色用户管理（管理员、操作员、观察员）
+
+系统架构：前后端分离
+  - 前端：Vue3 + Element Plus（构建后由后端托管静态文件）
+  - 后端：Flask + SQLite + YOLOv8
+  - 部署：后端同时托管前端静态文件，单端口(5000)访问
+
+
+================================================================================
+二、技术栈
+================================================================================
+
+【后端技术栈】
+  Python 3.10+
+  Flask 3.0.0          - Web框架，处理HTTP请求
+  Flask-CORS 4.0.0     - 跨域资源共享支持
+  Flask-SQLAlchemy 3.1  - ORM数据库操作
+  Flask-JWT-Extended 4.6 - JWT令牌认证
+  SQLite               - 轻量级关系数据库（无需安装）
+  Ultralytics 8.1.0    - YOLOv8模型框架
+  OpenCV-Python 4.9    - 图像/视频处理
+  NumPy 1.26           - 数值计算
+  Pillow 10.2          - 图像处理
+  Werkzeug 3.0         - WSGI工具库（密码哈希）
+
+【前端技术栈】
+  Vue 3.4              - 渐进式JavaScript框架
+  Vue Router 4.2       - 前端路由管理
+  Pinia 2.1            - 状态管理（替代Vuex）
+  Element Plus 2.5     - UI组件库
+  Axios 1.6            - HTTP请求库
+  ECharts 5.5          - 数据可视化图表库
+  vue-echarts 6.6      - ECharts的Vue封装
+  Vite 5.0             - 前端构建工具
+  Sass 1.69            - CSS预处理器
+
+【模型训练】
+  YOLOv8n              - 轻量级目标检测模型
+  Roboflow             - 数据集平台（数据来源）
+  数据增强             - 翻转、亮度、对比度、噪声等
+
+
+================================================================================
+三、项目目录结构
+================================================================================
+
+基于YOLOv8养殖场鸡只行为检测系统/
+|
+|-- backend/                          # 后端（Flask）
+|   |-- app.py                        # 应用入口，创建Flask实例，注册蓝图
+|   |-- config.py                     # 全局配置（数据库路径、JWT密钥、上传限制）
+|   |-- models.py                     # 数据库模型定义（7张表）
+|   |-- detector.py                   # YOLOv8检测服务（模型加载、推理、结果解析）
+|   |-- init_db.py                    # 数据库初始化+示例数据填充
+|   |-- requirements.txt              # Python依赖清单
+|   |-- models_weights/               # 模型权重目录
+|   |   |-- chicken_behavior_best.pt  # 训练好的YOLOv8模型（核心文件）
+|   |-- routes/                       # API路由模块
+|   |   |-- __init__.py               # 包标识文件
+|   |   |-- auth.py                   # 认证路由（登录、用户CRUD、改密码）
+|   |   |-- detection.py              # 检测路由（任务CRUD、结果、统计、趋势）
+|   |   |-- video.py                  # 视频路由（上传、列表、删除）
+|   |   |-- alert.py                  # 告警路由（列表、标记、处理、统计）
+|   |   |-- dashboard.py              # 仪表盘路由（统计、分布、最近数据）
+|   |   |-- system.py                 # 系统路由（日志、摄像头CRUD）
+|   |-- uploads/                      # 上传的视频文件存储目录
+|   |-- results/                      # 检测结果图片存储目录
+|
+|-- frontend/                         # 前端（Vue3）
+|   |-- package.json                  # 前端依赖和脚本
+|   |-- vite.config.js                # Vite构建配置（代理、别名）
+|   |-- index.html                    # HTML入口
+|   |-- dist/                         # 构建产物（npm run build生成）
+|   |-- src/                          # 前端源码
+|       |-- main.js                   # Vue应用入口（挂载插件）
+|       |-- App.vue                   # 根组件
+|       |-- api/
+|       |   |-- index.js              # 所有API接口定义（47个函数）
+|       |-- utils/
+|       |   |-- request.js            # Axios实例（拦截器、JWT头、错误处理）
+|       |-- stores/
+|       |   |-- user.js               # Pinia用户状态（token、用户信息）
+|       |-- router/
+|       |   |-- index.js              # 路由配置（路由守卫、权限控制）
+|       |-- styles/
+|       |   |-- global.scss           # 全局样式（绿色农场主题）
+|       |-- layout/
+|       |   |-- MainLayout.vue        # 主布局（侧边栏+头部+内容区）
+|       |-- views/                    # 页面组件
+|           |-- Login.vue             # 登录页
+|           |-- Dashboard.vue         # 数据看板（统计+图表）
+|           |-- VideoManage.vue       # 视频管理
+|           |-- DetectionTask.vue     # 行为检测任务
+|           |-- DetectionResults.vue  # 检测结果
+|           |-- DataAnalysis.vue      # 数据分析（4个图表）
+|           |-- AlertManage.vue       # 告警管理
+|           |-- CameraManage.vue      # 摄像头管理
+|           |-- UserManage.vue        # 用户管理
+|           |-- SystemLogs.vue        # 系统日志
+|
+|-- model_training/                   # 模型训练相关
+|   |-- chicken_behavior.yaml         # YOLOv8数据集配置（5个类别）
+|   |-- real_train.py                 # 云端训练脚本（AutoDL用）
+|   |-- train_local.py                # 本地训练脚本
+|   |-- cloud_train.sh                # 云端一键训练Shell脚本
+|   |-- scripts/
+|       |-- train.py                  # 通用训练脚本
+|       |-- prepare_dataset.py        # 数据集下载与预处理
+|       |-- augment_data.py           # 数据增强脚本
+|       |-- download_dataset.py       # 数据集下载辅助
+|       |-- labelimg_helper.py        # 标注工具辅助
+|       |-- evaluate.py               # 模型评估脚本
+|
+|-- best_real.pt                      # 训练好的模型备份
+|-- test_chicken_video.mp4            # 测试用鸡舍视频
+|-- 部署启动教程.txt                   # 部署教程（本文件的姊妹篇）
+|-- 代码说明文档.txt                   # 本文件
+
+
+================================================================================
+四、后端代码说明
+================================================================================
+
+【4.1 app.py - 应用入口】
+  功能：创建Flask应用实例，配置所有组件
+  关键逻辑：
+    - create_app() 工厂函数创建应用
+    - 注册6个蓝图（auth/detection/video/alert/dashboard/system）
+    - 配置CORS跨域、SQLAlchemy数据库、JWT认证
+    - 托管前端静态文件（static_folder指向frontend/dist）
+    - serve_frontend() 路由处理所有前端路由（Vue Router history模式）
+    - 启动时自动修复上次异常退出导致的卡住任务（status=running改为failed）
+    - debug=False 避免watchdog重启杀死后台检测线程
+
+【4.2 config.py - 配置文件】
+  功能：集中管理所有配置项
+  配置项：
+    - SQLALCHEMY_DATABASE_URI: SQLite数据库路径（backend/chicken_detection.db）
+    - JWT_SECRET_KEY: JWT令牌加密密钥
+    - JWT_ACCESS_TOKEN_EXPIRES: 令牌过期时间（86400秒=24小时）
+    - UPLOAD_FOLDER: 视频上传存储路径（backend/uploads/）
+    - RESULT_FOLDER: 检测结果存储路径（backend/results/）
+    - MAX_CONTENT_LENGTH: 最大上传文件大小（500MB）
+
+【4.3 models.py - 数据库模型】
+  功能：定义7个数据库表的ORM模型
+  
+  User（用户表）：
+    字段：id, username, password_hash, role, real_name, phone, email, status
+    方法：set_password()密码哈希, check_password()密码验证, to_dict()序列化
+    角色：admin(管理员), operator(操作员), viewer(观察员)
+  
+  Video（视频表）：
+    字段：id, original_name, file_path, file_size, duration, resolution,
+          fps, frame_count, status, uploaded_by, created_at
+  
+  DetectionTask（检测任务表）：
+    字段：id, video_id, model_version, status, progress, total_frames,
+          processed_frames, start_time, end_time, created_by, created_at
+    状态：pending(等待) -> running(运行中) -> completed(完成)/failed(失败)
+  
+  DetectionResult（检测结果表）：
+    字段：id, task_id, frame_number, timestamp, behavior_type, confidence,
+          bbox_x, bbox_y, bbox_w, bbox_h, created_at
+    行为类型：standing/eating/drinking/limping/crouching
+  
+  Alert（告警表）：
+    字段：id, task_id, alert_type, severity, title, description,
+          behavior_type, confidence, frame_number, is_read, handled
+    告警类型：abnormal_behavior(异常行为), health_warning(健康预警)
+    严重程度：low/medium/high/critical
+  
+  SystemLog（系统日志表）：
+    字段：id, user_id, action, module, detail, ip_address, created_at
+  
+  CameraSource（摄像头表）：
+    字段：id, name, url, location, status, type, created_by, created_at
+
+【4.4 detector.py - YOLOv8检测服务】
+  功能：封装YOLOv8模型的加载和推理逻辑
+  
+  ChickenBehaviorDetector 类：
+    __init__(): 初始化，自动查找模型文件
+    _load_model(): 加载YOLOv8模型权重
+      - 模型路径：backend/models_weights/chicken_behavior_best.pt
+      - 加载失败抛出RuntimeError（不会降级为模拟模式）
+    _parse_results(): 解析YOLOv8推理结果
+      - 提取边界框坐标、类别、置信度
+      - 标记异常行为（limping/crouching）
+    detect_image(): 对单张图片进行检测
+    draw_results(): 在图片上绘制检测框和标签
+  
+  get_detector(): 全局单例，避免重复加载模型
+  
+  行为类别映射（BEHAVIOR_CLASSES）：
+    0: standing(直立)  - 绿色标注
+    1: eating(采食)    - 橙色标注
+    2: drinking(饮水)  - 金色标注
+    3: limping(跛行)   - 蓝色标注（异常）
+    4: crouching(蜷缩) - 红色标注（异常）
+
+【4.5 routes/auth.py - 认证路由】
+  POST /api/auth/login        - 用户登录，返回JWT令牌
+  GET  /api/auth/info         - 获取当前用户信息（需JWT）
+  GET  /api/auth/users        - 获取用户列表
+  POST /api/auth/users        - 创建新用户
+  PUT  /api/auth/users/<id>   - 更新用户信息
+  DELETE /api/auth/users/<id> - 删除用户
+  POST /api/auth/change-password - 修改密码
+
+【4.6 routes/detection.py - 检测路由（核心）】
+  GET  /api/detection/tasks          - 获取任务列表（分页）
+  POST /api/detection/tasks          - 创建检测任务
+  GET  /api/detection/tasks/<id>     - 获取单个任务详情
+  POST /api/detection/tasks/<id>/restart - 重启失败的任务
+  GET  /api/detection/results        - 获取检测结果（分页+筛选）
+  GET  /api/detection/statistics     - 获取行为统计
+  GET  /api/detection/trend          - 获取行为趋势
+  POST /api/detection/detect-image   - 单张图片检测
+  
+  run_detection_task() 核心检测函数：
+    - 在后台线程中运行，不阻塞API响应
+    - 使用cv2.VideoCapture打开视频
+    - 跳帧检测（每5秒取一帧），用seek直接跳转避免逐帧读取
+    - 图片缩放到640px宽度加速推理
+    - 调用YOLOv8模型推理，置信度阈值0.15
+    - 解析结果写入DetectionResult表
+    - 异常行为自动创建Alert告警
+    - 实时更新任务进度（progress字段）
+
+【4.7 routes/video.py - 视频路由】
+  GET  /api/video/list    - 获取视频列表（分页+状态筛选）
+  POST /api/video/upload  - 上传视频文件（FormData）
+  DELETE /api/video/<id>  - 删除视频及文件
+
+【4.8 routes/alert.py - 告警路由】
+  GET  /api/alert/list           - 获取告警列表（分页+多条件筛选）
+  PUT  /api/alert/<id>/read      - 标记单条告警已读
+  PUT  /api/alert/<id>/handle    - 标记单条告警已处理
+  POST /api/alert/batch-read     - 批量标记所有告警已读
+  GET  /api/alert/stats          - 获取告警统计
+
+【4.9 routes/dashboard.py - 仪表盘路由】
+  GET /api/dashboard/stats                  - 基础统计数据
+  GET /api/dashboard/behavior-distribution  - 行为分布
+  GET /api/dashboard/recent-alerts          - 最近告警
+  GET /api/dashboard/recent-tasks           - 最近任务
+  GET /api/dashboard/confidence-stats       - 置信度统计
+
+【4.10 routes/system.py - 系统管理路由】
+  GET  /api/system/logs          - 获取系统日志（分页+模块筛选）
+  GET  /api/system/cameras       - 获取摄像头列表
+  POST /api/system/cameras       - 添加摄像头
+  PUT  /api/system/cameras/<id>  - 编辑摄像头
+  DELETE /api/system/cameras/<id> - 删除摄像头
+
+【4.11 init_db.py - 数据库初始化】
+  功能：清空数据库并填充示例数据
+  创建内容：
+    - 3个用户（admin/operator1/viewer1）
+    - 4个摄像头（不同鸡舍位置）
+    - 5个示例视频记录
+    - 4个已完成的检测任务 + 对应的检测结果
+    - 5条告警记录
+    - 10条系统日志
+  注意：示例数据中的检测结果是预填充的，用于首次展示
+        用户上传新视频创建的任务会产生真实的模型检测结果
+
+
+================================================================================
+五、前端代码说明
+================================================================================
+
+【5.1 main.js - 应用入口】
+  - 创建Vue3应用实例
+  - 注册Element Plus组件库（全局注册所有图标）
+  - 注册Pinia状态管理
+  - 注册Vue Router路由
+  - 挂载全局样式 global.scss
+
+【5.2 api/index.js - API接口定义】
+  统一管理所有后端API调用，共47个导出函数：
+  
+  认证相关(7个)：login, getUserInfo, getUsers, createUser, updateUser,
+                 deleteUser, changePassword
+  仪表盘(5个)：getDashboardStats, getBehaviorDistribution, getRecentAlerts,
+               getRecentTasks, getConfidenceStats
+  视频管理(3个)：getVideos, uploadVideo, deleteVideo
+  检测管理(7个)：getTasks, createTask, getResults, getStatistics, getTrend,
+                 detectImage, getTaskDetail
+  告警管理(5个)：getAlerts, markAlertRead, handleAlert, batchReadAlerts,
+                 getAlertStats
+  系统管理(5个)：getSystemLogs, getCameras, createCamera, updateCamera,
+                 deleteCamera
+  
+  所有函数都通过 request.js 的 Axios 实例发送请求
+  没有任何硬编码数据，全部从后端获取
+
+【5.3 utils/request.js - Axios实例】
+  - baseURL: '/api'（通过Vite代理或后端直接访问）
+  - 请求拦截器：自动在Header中添加 Authorization: Bearer <token>
+  - 响应拦截器：401状态码自动跳转登录页
+  - 超时设置：30秒
+
+【5.4 stores/user.js - Pinia状态管理】
+  管理用户认证状态：
+  - token: JWT令牌（存localStorage持久化）
+  - userInfo: 用户信息对象
+  - login(): 调用登录API，保存token
+  - fetchUserInfo(): 获取用户详情
+  - logout(): 清除token和用户信息，跳转登录页
+
+【5.5 router/index.js - 路由配置】
+  路由表：
+    /login          -> Login.vue（无需登录）
+    /               -> MainLayout（需登录，以下为子路由）
+      /dashboard    -> Dashboard.vue    数据看板
+      /video        -> VideoManage.vue  视频管理
+      /detection    -> DetectionTask.vue 行为检测
+      /results      -> DetectionResults.vue 检测结果
+      /analysis     -> DataAnalysis.vue 数据分析
+      /alerts       -> AlertManage.vue  告警管理
+      /cameras      -> CameraManage.vue 摄像头管理
+      /users        -> UserManage.vue   用户管理
+      /logs         -> SystemLogs.vue   系统日志
+  
+  全局路由守卫（beforeEach）：
+    - 未登录访问受保护页面 -> 重定向到 /login
+    - 已登录访问 /login -> 重定向到 /dashboard
+
+【5.6 layout/MainLayout.vue - 主布局】
+  结构：左侧边栏 + 右侧（顶部栏 + 内容区）
+  侧边栏：
+    - 可折叠（点击汉堡按钮）
+    - 菜单项带图标，使用 router 属性实现路由跳转
+    - 系统管理为子菜单（摄像头/用户/日志）
+  顶部栏：
+    - 面包屑导航（自动根据路由生成）
+    - 告警徽标（显示未读告警数，从API获取）
+    - 用户下拉菜单（显示角色、修改密码、退出登录）
+
+【5.7 views/Login.vue - 登录页】
+  - 左侧品牌信息展示（系统名称、功能特点）
+  - 右侧登录表单（用户名+密码）
+  - 底部示例账号快捷填充（点击即填入）
+  - 背景使用在线农场图片（Unsplash）
+  - 绿色清新主题，非蓝紫渐变
+
+【5.8 views/Dashboard.vue - 数据看板】
+  统计卡片（6个）：
+    - 视频总数、检测任务、检测结果、告警数量、在线摄像头、完成率
+    - 数据来源：getDashboardStats() API
+    - 使用computed计算属性动态绑定
+  
+  图表（2个）：
+    - 行为分布饼图：getBehaviorDistribution() -> ECharts pie
+    - 置信度统计柱状图：getConfidenceStats() -> ECharts bar
+    - 图表option使用computed，数据变化自动更新
+  
+  列表（2个）：
+    - 最近告警表格：getRecentAlerts()
+    - 最近任务表格：getRecentTasks()
+  
+  刷新按钮：refreshAll() 重新调用所有5个API
+
+【5.9 views/DetectionTask.vue - 行为检测】
+  任务列表：
+    - 表格展示：任务ID、关联视频、模型版本、状态、进度、时间、创建人
+    - 进度条：el-progress 组件，绑定 row.progress
+    - 状态标签：pending/running/completed/failed 不同颜色
+  
+  新建任务：
+    - 弹窗表单：选择视频（下拉）+ 选择模型版本
+    - 调用 createTask() API
+  
+  重新检测：
+    - 仅失败任务显示此按钮
+    - 调用 POST /tasks/{id}/restart API
+  
+  自动刷新：
+    - 有running/pending任务时，每5秒自动刷新列表
+    - 组件卸载时清除定时器
+
+【5.10 views/DetectionResults.vue - 检测结果】
+  筛选栏：
+    - 按任务ID筛选（下拉选择）
+    - 按行为类型筛选（5种+全部）
+  
+  结果表格：
+    - 任务ID、帧号、时间戳、行为类型、置信度、边界框坐标
+    - 置信度用进度条可视化展示
+  
+  分页：el-pagination 组件，真实分页
+
+【5.11 views/DataAnalysis.vue - 数据分析】
+  4个可视化图表，全部使用真实API数据：
+    1. 行为分布饼图 - getBehaviorDistribution()
+    2. 置信度统计柱状图 - getConfidenceStats()
+    3. 行为趋势折线图 - getTrend()（X轴为任务ID，Y轴为各行为数量）
+    4. 行为统计表格 - getStatistics()（数量、占比、平均置信度）
+  
+  所有图表使用 vue-echarts 的 v-chart 组件
+  option 使用 computed 属性，数据变化图表自动重绘
+
+【5.12 views/VideoManage.vue - 视频管理】
+  视频列表：
+    - 表格：视频名称、分辨率、时长、大小、状态、上传时间
+    - 状态筛选下拉框
+    - 分页
+  
+  上传视频：
+    - el-upload 组件，支持拖拽上传
+    - 限制文件类型：mp4/avi/mov/mkv
+    - 限制文件大小：500MB
+    - 调用 uploadVideo() API（FormData）
+  
+  删除视频：
+    - 确认弹窗后调用 deleteVideo() API
+
+【5.13 views/AlertManage.vue - 告警管理】
+  统计卡片：总告警、未读、未处理（getAlertStats()）
+  
+  筛选栏：
+    - 严重程度：紧急/高/中/低
+    - 告警类型：异常行为/健康预警
+    - 处理状态：未处理/已处理
+  
+  告警表格：
+    - 标题、类型、严重程度、行为、置信度、状态、时间
+    - 操作列：标记已读、标记处理
+  
+  全部已读按钮：batchReadAlerts() API
+
+【5.14 views/CameraManage.vue - 摄像头管理】
+  卡片式布局（el-row + el-col）：
+    - 每个摄像头一张卡片
+    - 显示：名称、在线/离线状态、位置、URL、类型
+    - 操作：编辑、删除
+  
+  添加/编辑弹窗：
+    - 表单：名称、URL、位置、类型（枪机/球机/半球）
+    - 调用 createCamera() / updateCamera() API
+
+【5.15 views/UserManage.vue - 用户管理】
+  用户表格：
+    - 用户名、姓名、角色、手机、邮箱、状态、创建时间
+    - 角色标签：管理员(红)/操作员(蓝)/观察员(绿)
+    - 状态标签：正常(绿)/禁用(红)
+  
+  添加/编辑弹窗：
+    - 表单：用户名、密码、姓名、角色、手机、邮箱
+    - 编辑时密码留空表示不修改
+    - 调用 createUser() / updateUser() API
+
+【5.16 views/SystemLogs.vue - 系统日志】
+  日志表格：
+    - ID、用户、操作、模块、详情、IP地址、时间
+  
+  模块筛选：认证/视频/检测/告警/系统/数据看板
+  分页：真实分页
+
+【5.17 styles/global.scss - 全局样式】
+  主题色：绿色系（#2d8a4e 为主色）
+  设计风格：清新、自然、农场主题
+  覆盖Element Plus默认样式
+  不使用蓝紫渐变色
+
+
+================================================================================
+六、模型训练代码说明
+================================================================================
+
+【6.1 数据集】
+  来源：Roboflow开源数据集平台
+  数据量：约7000张鸡只图片
+  标注格式：YOLO格式（txt文件，每行：class x_center y_center width height）
+  5个类别：
+    0 - standing（直立）
+    1 - eating（采食）
+    2 - drinking（饮水）
+    3 - limping（跛行）
+    4 - crouching（蜷缩）
+
+【6.2 chicken_behavior.yaml - 数据集配置】
+  定义训练/验证/测试集路径和类别名称
+  YOLOv8训练时通过 data=chicken_behavior.yaml 参数指定
+
+【6.3 scripts/train.py - 训练脚本】
+  参数：
+    --model: 基础模型（默认yolov8n.pt）
+    --epochs: 训练轮数（默认100）
+    --batch: 批大小（默认16）
+    --imgsz: 输入图片尺寸（默认640）
+    --device: 设备（auto自动选择GPU/CPU）
+  
+  训练流程：
+    1. 加载预训练的YOLOv8n模型
+    2. 使用自定义数据集微调
+    3. 训练完成后自动评估（mAP、precision、recall）
+    4. 导出最佳模型权重（best.pt）
+
+【6.4 scripts/augment_data.py - 数据增强】
+  增强方式：
+    - 水平翻转
+    - 垂直翻转
+    - 亮度调整（随机0.7~1.3倍）
+    - 对比度调整
+    - 高斯噪声
+    - 随机裁剪
+    - 颜色抖动
+  目的：增加训练数据多样性，提升模型泛化能力
+
+【6.5 scripts/prepare_dataset.py - 数据预处理】
+  功能：
+    - 从Roboflow下载数据集
+    - 将原始3类标注转换为5类
+    - 合并多个数据集
+    - 划分训练/验证/测试集
+
+【6.6 real_train.py - 云端训练脚本】
+  专为AutoDL云GPU平台设计：
+    - 自动安装依赖
+    - 下载并合并多个Roboflow数据集
+    - 类别重映射
+    - 启动YOLOv8训练（100 epochs）
+    - 训练完成后复制best.pt到指定路径
+
+【6.7 训练结果】
+  最终模型：chicken_behavior_best.pt
+  训练环境：AutoDL云平台，NVIDIA GPU
+  训练数据：约7000张标注图片
+  模型架构：YOLOv8n（nano版本，轻量高效）
+  输入尺寸：640x640
+  检测类别：5种鸡只行为
+
+
+================================================================================
+七、数据库设计
+================================================================================
+
+数据库类型：SQLite（文件型数据库，无需安装数据库服务器）
+数据库文件：backend/chicken_detection.db
+
+共7张数据表：
+
+【表1：users（用户表）】
+  +---------------+----------+------+----------------------------------+
+  | 字段名         | 类型     | 必填 | 说明                             |
+  +---------------+----------+------+----------------------------------+
+  | id            | Integer  | 自增 | 主键                             |
+  | username      | String   | 是   | 用户名（唯一）                    |
+  | password_hash | String   | 是   | 密码哈希值（werkzeug加密）        |
+  | role          | String   | 是   | 角色：admin/operator/viewer      |
+  | real_name     | String   | 否   | 真实姓名                         |
+  | phone         | String   | 否   | 手机号                           |
+  | email         | String   | 否   | 邮箱                             |
+  | status        | Integer  | 是   | 状态：1=正常, 0=禁用             |
+  | created_at    | DateTime | 自动 | 创建时间                         |
+  | last_login    | DateTime | 否   | 最后登录时间                     |
+  +---------------+----------+------+----------------------------------+
+
+【表2：videos（视频表）】
+  +---------------+----------+------+----------------------------------+
+  | 字段名         | 类型     | 必填 | 说明                             |
+  +---------------+----------+------+----------------------------------+
+  | id            | Integer  | 自增 | 主键                             |
+  | original_name | String   | 是   | 原始文件名                       |
+  | file_path     | String   | 是   | 存储路径                         |
+  | file_size     | Integer  | 否   | 文件大小（字节）                  |
+  | duration      | Float    | 否   | 视频时长（秒）                    |
+  | resolution    | String   | 否   | 分辨率（如1920x1080）             |
+  | fps           | Float    | 否   | 帧率                             |
+  | frame_count   | Integer  | 否   | 总帧数                           |
+  | status        | String   | 是   | 状态：pending/completed/failed   |
+  | uploaded_by   | Integer  | 否   | 上传用户ID（外键）                |
+  | created_at    | DateTime | 自动 | 上传时间                         |
+  +---------------+----------+------+----------------------------------+
+
+【表3：detection_tasks（检测任务表）】
+  +-----------------+----------+------+----------------------------------+
+  | 字段名           | 类型     | 必填 | 说明                             |
+  +-----------------+----------+------+----------------------------------+
+  | id              | Integer  | 自增 | 主键                             |
+  | video_id        | Integer  | 是   | 关联视频ID（外键）                |
+  | model_version   | String   | 是   | 模型版本（如yolov8n）             |
+  | status          | String   | 是   | pending/running/completed/failed |
+  | progress        | Float    | 是   | 进度百分比（0~100）               |
+  | total_frames    | Integer  | 否   | 视频总帧数                       |
+  | processed_frames| Integer  | 否   | 已处理帧数                       |
+  | start_time      | DateTime | 否   | 开始时间                         |
+  | end_time        | DateTime | 否   | 结束时间                         |
+  | created_by      | Integer  | 否   | 创建用户ID                       |
+  | created_at      | DateTime | 自动 | 创建时间                         |
+  +-----------------+----------+------+----------------------------------+
+
+【表4：detection_results（检测结果表）】
+  +---------------+----------+------+----------------------------------+
+  | 字段名         | 类型     | 必填 | 说明                             |
+  +---------------+----------+------+----------------------------------+
+  | id            | Integer  | 自增 | 主键                             |
+  | task_id       | Integer  | 是   | 关联任务ID（外键）                |
+  | frame_number  | Integer  | 是   | 帧号                             |
+  | timestamp     | Float    | 否   | 时间戳（秒）                     |
+  | behavior_type | String   | 是   | 行为类型（英文）                  |
+  | confidence    | Float    | 是   | 置信度（0~1）                    |
+  | bbox_x        | Float    | 否   | 边界框X坐标                      |
+  | bbox_y        | Float    | 否   | 边界框Y坐标                      |
+  | bbox_w        | Float    | 否   | 边界框宽度                       |
+  | bbox_h        | Float    | 否   | 边界框高度                       |
+  | created_at    | DateTime | 自动 | 创建时间                         |
+  +---------------+----------+------+----------------------------------+
+
+【表5：alerts（告警表）】
+  +---------------+----------+------+----------------------------------+
+  | 字段名         | 类型     | 必填 | 说明                             |
+  +---------------+----------+------+----------------------------------+
+  | id            | Integer  | 自增 | 主键                             |
+  | task_id       | Integer  | 否   | 关联任务ID                       |
+  | alert_type    | String   | 是   | abnormal_behavior/health_warning |
+  | severity      | String   | 是   | low/medium/high/critical         |
+  | title         | String   | 是   | 告警标题                         |
+  | description   | Text     | 否   | 告警详情                         |
+  | behavior_type | String   | 否   | 触发告警的行为类型                |
+  | confidence    | Float    | 否   | 置信度                           |
+  | frame_number  | Integer  | 否   | 帧号                             |
+  | is_read       | Boolean  | 是   | 是否已读                         |
+  | handled       | Boolean  | 是   | 是否已处理                       |
+  | created_at    | DateTime | 自动 | 创建时间                         |
+  +---------------+----------+------+----------------------------------+
+
+【表6：system_logs（系统日志表）】
+  +---------------+----------+------+----------------------------------+
+  | 字段名         | 类型     | 必填 | 说明                             |
+  +---------------+----------+------+----------------------------------+
+  | id            | Integer  | 自增 | 主键                             |
+  | user_id       | Integer  | 否   | 操作用户ID（外键）                |
+  | action        | String   | 是   | 操作名称（如"登录""上传视频"）    |
+  | module        | String   | 否   | 所属模块                         |
+  | detail        | Text     | 否   | 操作详情                         |
+  | ip_address    | String   | 否   | 客户端IP                         |
+  | created_at    | DateTime | 自动 | 操作时间                         |
+  +---------------+----------+------+----------------------------------+
+
+【表7：camera_sources（摄像头表）】
+  +---------------+----------+------+----------------------------------+
+  | 字段名         | 类型     | 必填 | 说明                             |
+  +---------------+----------+------+----------------------------------+
+  | id            | Integer  | 自增 | 主键                             |
+  | name          | String   | 是   | 摄像头名称                       |
+  | url           | String   | 否   | RTSP/HTTP流地址                  |
+  | location      | String   | 否   | 安装位置                         |
+  | status        | String   | 是   | online/offline                   |
+  | type          | String   | 否   | 类型（枪机/球机/半球）            |
+  | created_by    | Integer  | 否   | 创建用户ID                       |
+  | created_at    | DateTime | 自动 | 创建时间                         |
+  +---------------+----------+------+----------------------------------+
+
+
+================================================================================
+八、API接口文档
+================================================================================
+
+基础URL：http://localhost:5000/api
+认证方式：JWT Bearer Token（登录后获取，放在请求头Authorization中）
+
+【认证模块】
+  POST /auth/login
+    请求：{"username": "admin", "password": "admin123"}
+    响应：{"code": 200, "data": {"token": "xxx", "user": {...}}}
+
+  GET /auth/info
+    请求头：Authorization: Bearer <token>
+    响应：{"code": 200, "data": {"id":1, "username":"admin", "role":"admin"...}}
+
+【视频模块】
+  GET /video/list?page=1&size=10&status=
+    响应：{"code":200, "data":{"list":[...], "total":5, "page":1}}
+
+  POST /video/upload
+    请求：FormData, file字段
+    响应：{"code":200, "message":"上传成功", "data":{...}}
+
+  DELETE /video/<id>
+    响应：{"code":200, "message":"删除成功"}
+
+【检测模块】
+  GET /detection/tasks?page=1&size=10
+    响应：{"code":200, "data":{"list":[...], "total":6}}
+
+  POST /detection/tasks
+    请求：{"video_id": 6, "model_version": "yolov8n"}
+    响应：{"code":200, "data":{"id":7, "status":"pending"...}}
+
+  GET /detection/tasks/<id>
+    响应：{"code":200, "data":{"id":7, "status":"completed", "progress":100}}
+
+  POST /detection/tasks/<id>/restart
+    响应：{"code":200, "message":"任务已重新启动"}
+
+  GET /detection/results?task_id=&behavior=&page=1&size=20
+    响应：{"code":200, "data":{"list":[...], "total":523}}
+
+  GET /detection/statistics
+    响应：{"code":200, "data":[{"behavior_type":"standing","count":155...}]}
+
+  GET /detection/trend
+    响应：{"code":200, "data":{"task_ids":["任务1"...], "series":[...]}}
+
+  POST /detection/detect-image
+    请求：FormData, file字段（图片）
+    响应：{"code":200, "data":{"total":5, "detections":[...]}}
+
+【告警模块】
+  GET /alert/list?severity=&alert_type=&handled=&page=1&size=20
+  PUT /alert/<id>/read
+  PUT /alert/<id>/handle
+  POST /alert/batch-read
+  GET /alert/stats
+
+【仪表盘模块】
+  GET /dashboard/stats
+  GET /dashboard/behavior-distribution
+  GET /dashboard/recent-alerts
+  GET /dashboard/recent-tasks
+  GET /dashboard/confidence-stats
+
+【系统模块】
+  GET /system/logs?module=&page=1&size=20
+  GET /system/cameras
+  POST /system/cameras
+  PUT /system/cameras/<id>
+  DELETE /system/cameras/<id>
+
+
+================================================================================
+九、系统工作流程
+================================================================================
+
+【9.1 用户登录流程】
+  用户输入账号密码 -> 前端调用 POST /auth/login
+  -> 后端验证密码（werkzeug哈希比对）
+  -> 生成JWT令牌（有效期24小时）
+  -> 前端保存token到localStorage
+  -> 后续所有请求自动携带token
+
+【9.2 视频检测流程（核心）】
+  1. 用户上传视频
+     前端 FormData -> POST /video/upload -> 后端保存到 uploads/ 目录
+  
+  2. 创建检测任务
+     前端选择视频+模型 -> POST /detection/tasks
+     -> 后端创建任务记录（status=pending）
+     -> 启动后台线程执行 run_detection_task()
+  
+  3. 后台检测过程
+     a. 加载YOLOv8模型（单例，只加载一次）
+     b. 打开视频文件（cv2.VideoCapture）
+     c. 跳帧读取（每5秒取一帧，用seek跳转）
+     d. 缩放图片到640px宽度
+     e. 调用模型推理（conf=0.15）
+     f. 解析检测结果（类别、置信度、边界框）
+     g. 写入 detection_results 表
+     h. 异常行为（跛行/蜷缩）自动创建 alert 记录
+     i. 更新任务进度（progress字段）
+     j. 全部帧处理完毕，标记任务完成
+  
+  4. 前端展示
+     行为检测页面每5秒轮询任务状态
+     -> 进度条实时更新
+     -> 完成后可在"检测结果"页面查看详情
+     -> 仪表盘和数据分析页面的图表自动反映新数据
+
+【9.3 告警流程】
+  检测到异常行为（跛行/蜷缩）
+  -> 自动创建Alert记录（severity根据置信度判定）
+  -> 前端告警管理页面显示新告警
+  -> MainLayout头部告警徽标数字更新
+  -> 管理员可标记已读/已处理
+
+【9.4 数据流向】
+  视频文件 -> YOLOv8模型推理 -> 检测结果(detection_results表)
+                                    |
+                                    v
+                              行为统计/分布/趋势 -> 仪表盘图表
+                                    |              数据分析图表
+                                    v
+                              异常行为 -> 告警(alerts表) -> 告警管理页面
+
+
+================================================================================
+  文档结束
+================================================================================

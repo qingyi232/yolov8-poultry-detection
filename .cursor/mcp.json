@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "青云小店": {
+      "command": "node",
+      "args": [
+        "c:\\Users\\Administrator\\.cursor\\extensions\\local.qingyun-xiaodian-1.5.3\\dist\\mcp-server.mjs"
+      ],
+      "env": {
+        "MESSENGER_DATA_DIR": "C:\\Users\\Administrator\\.qingyun-xiaodian\\444e930c43be",
+        "WORKSPACE_NAME": "基于YOLOv8养殖场鸡只行为检测系统"
+      }
+    }
+  }
+}

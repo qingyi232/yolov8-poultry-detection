@@ -1,0 +1,5 @@
+standing
+eating
+drinking
+limping
+crouching
